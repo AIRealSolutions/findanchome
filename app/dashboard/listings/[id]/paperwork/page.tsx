@@ -10,6 +10,7 @@ import { opportunityTitle, type ListingOpportunity } from '@/lib/listings';
 import type { VisitData } from '@/lib/listing-visit';
 import { PAPER_GROUPS, answersOf, displayAnswer, paperworkFlags, paperworkProgress, visible } from '@/lib/listing-paperwork';
 import { FlagList, PaperworkSummary } from '@/components/ListingPaperwork';
+import { FormsPanel } from '@/components/ListingForms';
 
 /** The listing paperwork worksheet: every answer by form and section, to key into Transact or print for the file. */
 export default function ListingPaperworkPage() {
@@ -73,15 +74,18 @@ export default function ListingPaperworkPage() {
         </div>
       </div>
 
+      <div className="mb-4"><FormsPanel opp={opp} answers={answers} /></div>
+
       <div id="print-area" className="bg-white border border-gray-200 rounded-xl p-6">
         <header className="mb-5">
           <p className="text-xs uppercase tracking-widest text-gray-500">Listing paperwork worksheet · Lightkeeper Realty</p>
           <h1 className="text-xl font-bold text-gray-900 mt-1">{opportunityTitle(opp)}</h1>
           <p className="text-sm text-gray-600">{p.done} of {p.total} items answered{opp.visited_at ? ` · visit ${new Date(opp.visited_at).toLocaleDateString()}` : ''}</p>
           <p className="mt-2 text-xs text-gray-500">
-            Notes for completing NCAR/NCREC forms 160 (Working with Real Estate Agents), 101 (Exclusive Right to Sell), and tracking the owner’s
-            140 (Residential Property & Owners’ Association Disclosure) and 141 (Mineral and Oil and Gas Rights). The owner completes 140 and 141;
-            brokers may not fill them in. Public-record entries must be checked against the deed.
+            Notes for the Working With Real Estate Agents Disclosure for Sellers (REC 4.27), the Exclusive Right to Sell Listing Agreement (Form 101),
+            the Estate Property Flowchart (10-T) when an owner has died, and tracking the owner’s 140 (Residential Property & Owners’ Association
+            Disclosure) and 141 (Mineral and Oil and Gas Rights). The owner completes 140 and 141; brokers may not fill them in. Public-record
+            entries must be checked against the deed.
           </p>
         </header>
         {flags.length > 0 && (

@@ -9,6 +9,7 @@ import {
 } from '@/lib/listing-paperwork';
 import type { ListingOpportunity } from '@/lib/listings';
 import type { VisitData } from '@/lib/listing-visit';
+import { FormsPanel } from './ListingForms';
 
 const input = 'w-full px-3 py-2.5 border border-gray-300 rounded-lg text-base sm:text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent';
 
@@ -89,7 +90,7 @@ export function PaperworkStep({ opp, visit, answers, onChange, onPrefill }: {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-gray-200 text-sm">
-        <p className="text-gray-700">Your notes for filling in the forms in Transact. Owner of record, PIN, legal description, price and HOA come from the county record and this visit; check them against the deed.</p>
+        <p className="text-gray-700">Your answers fill in the forms below (print them pre-filled for review) and the worksheet for Transact. Owner of record, PIN, legal description, price and HOA come from the county record and this visit; check them against the deed.</p>
         <div className="flex gap-2">
           <button type="button" onClick={onPrefill} className="inline-flex items-center gap-1.5 px-3 py-2 border border-gray-300 bg-white rounded-lg hover:bg-gray-50"><Wand2 size={16} /> Fill blanks</button>
           <Link href={`/dashboard/listings/${opp.id}/paperwork`} target="_blank" className="inline-flex items-center gap-1.5 px-3 py-2 border border-gray-300 bg-white rounded-lg hover:bg-gray-50"><FileText size={16} /> Worksheet</Link>
@@ -140,6 +141,8 @@ export function PaperworkStep({ opp, visit, answers, onChange, onPrefill }: {
           </section>
         );
       })}
+
+      <FormsPanel opp={opp} answers={answers} />
     </div>
   );
 }

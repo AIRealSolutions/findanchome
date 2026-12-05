@@ -27,6 +27,7 @@ import {
   Cog6ToothIcon,
   CameraIcon,
   ClipboardDocumentCheckIcon,
+  DocumentDuplicateIcon,
   ChatBubbleLeftRightIcon,
   ArrowRightOnRectangleIcon,
   Bars3Icon,
@@ -127,6 +128,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     '/dashboard/deals': BriefcaseIcon, '/dashboard/calendar': CalendarDaysIcon, '/dashboard/marketing': MegaphoneIcon,
     '/dashboard/properties': BuildingOfficeIcon, '/dashboard/listings/capture': CameraIcon,
     '/dashboard/listings/visit': ClipboardDocumentCheckIcon,
+    '/dashboard/listings/forms': DocumentDuplicateIcon,
   };
   const DEPT_ICONS: Record<DeptKey, typeof HomeIcon> = {
     executive: PresentationChartLineIcon, sales: ChartBarIcon, marketing: MegaphoneIcon, accounting: CalculatorIcon,

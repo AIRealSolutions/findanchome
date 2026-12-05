@@ -1,7 +1,9 @@
 // Listing paperwork covered at the listing visit (the Paperwork step of /dashboard/listings/[id]/visit and the
 // worksheet at /dashboard/listings/[id]/paperwork). Answers are the broker's notes for filling in the forms in
 // Transact; they are not the forms themselves.
-//   • NC REC "Working with Real Estate Agents" (Form 160): reviewed at first substantial contact.
+//   • NC REC "Working With Real Estate Agents Disclosure (For Sellers)" (REC 4.27, 1/1/2022; replaces the old Form 160
+//     brochure): reviewed at first substantial contact.
+//   • Estate Property Flowchart (Form 10-T): who must be named as seller when an owner has died.
 //   • Exclusive Right to Sell Listing Agreement (NC REALTORS® Form 101, rev. 7/2026): every blank, by section.
 //   • Residential Property and Owners' Association Disclosure Statement (Form 140) and the Mineral and Oil and Gas
 //     Rights Disclosure (Form 141): the OWNER must complete these; brokers may not fill them in for the seller.
@@ -50,12 +52,40 @@ export const FINANCING = ['Cash', 'FHA', 'VA', 'USDA', 'Conventional', 'Loan ass
 export const PAPER_GROUPS: PaperGroup[] = [
   {
     key: 'agency',
-    form: 'Form 160',
-    title: 'Working with Real Estate Agents',
-    intro: 'Review the brochure with the seller at first substantial contact, before discussing their motivation, price or terms.',
+    form: 'REC 4.27',
+    title: 'Working With Real Estate Agents Disclosure (For Sellers)',
+    intro: 'Review it with the seller at first substantial contact, before asking for or receiving their confidential information (motivation, price, terms). The seller signs; give them a copy. It is not a contract.',
     questions: [
       { key: 'wwrea_date', label: 'Date reviewed with the seller', type: 'date' },
-      { key: 'wwrea_ack', label: 'Seller received a copy and the agency relationship was explained', type: 'check' },
+      {
+        key: 'wwrea_types', label: 'Relationship types that may apply (check all)', type: 'multi', options: [
+          { value: 'seller_agency', label: 'Seller’s agency (listing)' }, { value: 'dual', label: 'Dual agency' },
+          { value: 'designated', label: 'Designated dual agency' }, { value: 'fsbo', label: 'Buyer agent with FSBO seller' },
+        ],
+      },
+      { key: 'wwrea_ack', label: 'Seller signed and received a copy', type: 'check' },
+    ],
+  },
+  {
+    key: 'estate',
+    form: 'Form 10-T',
+    title: 'Estate property (owner has died)',
+    intro: 'A deceased person can’t own or sell real property, so never name “The Estate of…” as the seller. Consult an attorney before taking the listing.',
+    questions: [
+      yn('deceased_owner', 'Has any owner on the deed died?', '10-T'),
+      yn('survivorship', 'Owned as joint tenants with right of survivorship or tenants by the entirety, with a surviving owner?', '(1)–(2)', { when: { key: 'deceased_owner', is: 'yes' } }),
+      {
+        key: 'will', label: 'Did the owner die with a will?', ref: '(3)', type: 'choice', when: { key: 'survivorship', is: 'no' },
+        options: [{ value: 'with', label: 'With a will' }, { value: 'without', label: 'Without a will' }],
+      },
+      {
+        key: 'estate_file', label: 'Is the estate file open or closed?', ref: '(4)/(6)', type: 'choice', when: { key: 'will', is: '*' },
+        options: [{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }],
+      },
+      yn('estate_minor', 'Any heir or beneficiary under 18, or any seller with a guardian?', 'Note 1', { when: { key: 'deceased_owner', is: 'yes' } }),
+      yn('estate_trust', 'Left to a trust? (trustee must give a trust certification)', 'Note 7', { when: { key: 'deceased_owner', is: 'yes' }, optional: true }),
+      yn('estate_elsewhere', 'Estate administered in another state or county?', 'Note 6', { when: { key: 'deceased_owner', is: 'yes' }, optional: true, hint: 'Requires an ancillary proceeding and an exemplified copy filed in the county where the property is.' }),
+      { key: 'estate_attorney', label: 'Estate attorney / closing attorney', type: 'text', when: { key: 'deceased_owner', is: 'yes' }, optional: true },
     ],
   },
   {
@@ -101,6 +131,7 @@ export const PAPER_GROUPS: PaperGroup[] = [
     questions: [
       { key: 'list_price', label: 'Listing price', ref: '§5', type: 'money' },
       { key: 'financing', label: 'Seller will accept', ref: '§5', type: 'multi', options: FINANCING.map((f) => ({ value: f, label: f })) },
+      { key: 'financing_other', label: '“Other” financing terms', ref: '§5', type: 'text', optional: true, when: { key: 'financing', is: '*' } },
       { key: 'marketing_date', label: 'Marketing begins', ref: '§6', type: 'date' },
       {
         key: 'marketing_option', label: 'Marketing option (seller initials one)', ref: '§6(a)', type: 'choice', options: [
@@ -355,6 +386,20 @@ export function prefill(o: ListingOpportunity, v: VisitData, current: Answers): 
   return out;
 }
 
+// ───────────────────────── Estate property (Form 10-T) ─────────────────────────
+
+/** Who should be named as seller on every agency agreement, disclosure and contract, per the Estate Property Flowchart. */
+export function estateSigners(a: Answers): string {
+  if (a.deceased_owner !== 'yes') return '';
+  if (a.estate_minor === 'yes') return 'An heir or beneficiary is a minor or has a guardian: don’t use the flowchart. Consult an attorney before listing.';
+  if (a.survivorship === 'yes') return 'Box (2): the surviving joint tenant / tenant-by-the-entirety spouse now owns the property and can sell it.';
+  if (a.survivorship !== 'no' || !a.will || !a.estate_file) return 'Answer the flowchart questions to see who must sign.';
+  const spouses = ' Spouses of any owner must also sign the deed and be added to all agency agreements, disclosures and contracts.';
+  if (a.estate_file === 'closed') return `Box (7): name the ${a.will === 'with' ? 'beneficiaries in the will' : 'heirs of the deceased owner'} and their spouses as sellers. Do not name the estate administrator.${spouses}`;
+  if (a.will === 'with') return `Box (8): name only the beneficiaries in the will, their spouses, and the executor of the estate as sellers.${spouses}`;
+  return `Box (5): name only the heirs, the heirs’ spouses, and the administrator of the estate as sellers.${spouses}`;
+}
+
 // ───────────────────────── Red flags ─────────────────────────
 
 export interface Flag { level: 'stop' | 'warn' | 'info'; text: string }
@@ -389,7 +434,11 @@ export function paperworkFlags(o: Pick<ListingOpportunity, 'bedrooms' | 'owner_n
   if (a.marketing_option && a.marketing_option !== 'public') f.push({ level: 'info', text: 'Office exclusive / limited distribution: explain the reduced exposure and confirm MLS rules (Clear Cooperation) before agreeing.' });
   const permit = Number(a.septic_permit_beds);
   if (permit && o.bedrooms && o.bedrooms > permit) f.push({ level: 'stop', text: `The septic permit allows ${permit} bedroom${permit === 1 ? '' : 's'} but the home is listed with ${o.bedrooms}. Market it as ${permit} bedrooms (plus bonus / office) or get the septic system re-permitted.` });
-  if (!a.wwrea_date) f.push({ level: 'warn', text: 'Review Working with Real Estate Agents before discussing price, motivation or terms.' });
+  const estate = estateSigners(a);
+  if (estate) f.push({ level: a.estate_minor === 'yes' ? 'stop' : 'warn', text: `Estate property: ${estate} Never name “The Estate of…”; a power of attorney ends at death.` });
+  if (a.deceased_owner !== 'yes' && /\b(ESTATE|HEIRS?|DEC(EASE)?D|ETAL|ET AL)\b/i.test(o.owner_name ?? '') ) f.push({ level: 'warn', text: 'The owner of record looks like an estate or heirs: ask whether any owner has died and use the Estate Property Flowchart (10-T).' });
+  if (/\bESTATE OF\b/i.test(a.sellers ?? '')) f.push({ level: 'stop', text: 'Seller is written as “Estate of…”: a deceased person can’t be a seller. Name the individuals per the Estate Property Flowchart.' });
+  if (!a.wwrea_date) f.push({ level: 'warn', text: 'Review the Working With Real Estate Agents Disclosure with the seller before discussing price, motivation or terms.' });
   if (v.sewer && /septic/i.test(v.sewer) && !a.septic_permit_beds) f.push({ level: 'info', text: 'On septic: get the permit to confirm the allowed bedroom count.' });
   if (o.county === 'onslow' && !a.military_noise) f.push({ level: 'info', text: 'Onslow County: check whether the home is under a Camp Lejeune / New River flight path or near a range (noise is a disclosure item).' });
   return f;
