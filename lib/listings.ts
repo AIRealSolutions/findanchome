@@ -91,6 +91,10 @@ export interface ListingOpportunity {
   attorney_name: string | null;
   attorney_contact: string | null;
   heirs: string | null;
+  // Listing visit and marketing studio (supabase-migrations/listing_visit.sql)
+  visit_data?: Record<string, unknown> | null;
+  visited_at?: string | null;
+  marketing_kit?: Record<string, unknown> | null;
 }
 
 export interface ListingPhoto {

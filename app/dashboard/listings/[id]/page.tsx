@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CalendarClock, Check, Mail, MessageCircle, Phone, Trash2, Trophy, UserCheck, X } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Check, ClipboardCheck, Sparkles, Mail, MessageCircle, Phone, Trash2, Trophy, UserCheck, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { createClient } from '@/lib/supabase/client';
 import { PHOTO_BUCKET } from '@/lib/field';
@@ -250,6 +250,19 @@ export default function ListingOpportunityPage() {
               {opp.consultation_id && <Link href={`/dashboard/leads/${opp.consultation_id}`} className="text-blue-600 hover:underline">Consultation lead</Link>}
               {opp.deal_id && <Link href={`/dashboard/deals/${opp.deal_id}`} className="text-blue-600 hover:underline font-medium">Listing deal →</Link>}
             </div>
+            {opp.review_status === 'approved' && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link href={`/dashboard/listings/${opp.id}/visit`} className="inline-flex items-center gap-2 px-3 py-2 bg-slate-900 text-white rounded-lg text-sm font-medium hover:bg-slate-800">
+                  <ClipboardCheck size={16} /> {opp.visited_at ? 'Continue listing visit' : 'Start listing visit'}
+                </Link>
+                <Link href={`/dashboard/listings/${opp.id}/marketing`} className="inline-flex items-center gap-2 px-3 py-2 border border-amber-300 text-amber-800 bg-amber-50 rounded-lg text-sm font-medium hover:bg-amber-100">
+                  <Sparkles size={16} /> Marketing studio
+                </Link>
+                <Link href={`/dashboard/listings/${opp.id}/paperwork`} className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 text-gray-800 bg-white rounded-lg text-sm font-medium hover:bg-gray-50">
+                  <ClipboardCheck size={16} /> Paperwork worksheet
+                </Link>
+              </div>
+            )}
             {opp.preferred_contact && <p className="text-sm text-gray-600 mt-2">Prefers: <strong>{opp.preferred_contact === 'call' ? 'phone call' : opp.preferred_contact}</strong></p>}
           </div>
 
