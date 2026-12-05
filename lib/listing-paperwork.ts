@@ -12,6 +12,7 @@
 
 import type { ListingOpportunity } from './listings';
 import type { VisitData } from './listing-visit';
+import { computeNet, readNetSheet } from './net-sheet';
 
 export type Answers = Record<string, string>;
 
@@ -206,9 +207,11 @@ export const PAPER_GROUPS: PaperGroup[] = [
       yn('mobile_home', 'Mobile home on the property that will be sold', '§12(f)', { yes: 'Does', no: 'Does not' }),
       detail('mobile_home_info', 'VIN, year, model', 'mobile_home'),
       yn('hoa', 'Subject to an owners’ association', '§12(g)', { yes: 'Is', no: 'Is not' }),
+      { key: 'hoa_name', label: 'Association name', type: 'text', when: { key: 'hoa', is: 'yes' } },
       { key: 'hoa_contact', label: 'President / manager name & contact', type: 'text', when: { key: 'hoa', is: 'yes' } },
       { key: 'hoa_web', label: 'Website or other info', type: 'text', when: { key: 'hoa', is: 'yes' }, optional: true },
-      { key: 'hoa_dues', label: 'Dues or fees', type: 'text', when: { key: 'hoa', is: 'yes' } },
+      { key: 'hoa_dues', label: 'Dues or fees', type: 'text', when: { key: 'hoa', is: 'yes' }, placeholder: 'e.g. $300 per year' },
+      { key: 'hoa_transfer_fees', label: 'Transfer, move-in and document fees (for the HOA addendum, 2A12-T)', type: 'text', when: { key: 'hoa', is: 'yes' }, optional: true },
       yn('covenants', 'Subject to restrictive covenants (get a copy)', '§12(h)', { yes: 'Is', no: 'Is not' }),
       yn('dispute', 'Known dispute, violation or litigation', '§12(i)', { yes: 'Is', no: 'Is not' }),
       detail('dispute_info', 'Describe', 'dispute'),
@@ -242,6 +245,33 @@ export const PAPER_GROUPS: PaperGroup[] = [
       { key: 'cannot_sell', label: 'Other reasons the seller may not be able to sell', ref: '§12(v)', type: 'long', optional: true },
       { key: 'other_disclosures', label: 'Other seller disclosures or representations', ref: '§12(w)', type: 'long', optional: true },
       { key: 'additional_terms', label: 'Additional terms', ref: '§20', type: 'long', optional: true },
+    ],
+  },
+  {
+    key: 'short_sale',
+    form: 'Form 104',
+    title: 'Short sale',
+    intro: 'When the price may not cover the mortgages, liens and closing costs. The Short Sale Addendum goes with the listing agreement; offers then use the Short Sale Addendum to the contract (2A14-T). Avoid negotiating with lienholders yourself: that can be the practice of law.',
+    questions: [
+      yn('short_sale', 'Could the sale fall short of what the seller owes?', 'Form 104', { hint: 'The seller net sheet below shows it: a negative estimate means a likely short sale.' }),
+      { key: 'ss_lienholders', label: 'Every lienholder and the amount owed', ref: '§8', type: 'long', when: { key: 'short_sale', is: 'yes' }, hint: 'The listing agreement (§12(p)) must list all of them.' },
+      { key: 'ss_attorney', label: 'Seller’s attorney / CPA advising on credit and tax effects', ref: '§3', type: 'text', when: { key: 'short_sale', is: 'yes' }, optional: true },
+      { key: 'ss_docs', label: 'Seller told to gather pay stubs, tax returns, bank statements and a hardship letter', ref: '§7', type: 'check', when: { key: 'short_sale', is: 'yes' } },
+      { key: 'ss_options', label: 'Seller told about the alternatives (loan modification, refinance, bankruptcy, deed in lieu)', ref: '§2', type: 'check', when: { key: 'short_sale', is: 'yes' } },
+    ],
+  },
+  {
+    key: 'lead',
+    form: 'Form 2A9-T',
+    title: 'Lead-based paint (built before 1978)',
+    intro: 'Federal law (42 U.S.C. 4852d): for housing built before 1978 the seller discloses known lead-based paint and any reports, buyers get the EPA pamphlet and a chance to test, and you, as the agent, must make sure that happens.',
+    questions: [
+      yn('pre1978', 'Was the home built before 1978?', '2A9-T', { hint: 'Filled in from the year built.' }),
+      yn('lead_known', 'Seller knows of lead-based paint or hazards', '(a)', { yes: 'Known', no: 'No knowledge', when: { key: 'pre1978', is: 'yes' } }),
+      detail('lead_known_info', 'Explain what and where', 'lead_known'),
+      yn('lead_records', 'Seller has reports or records on lead-based paint', '(b)', { yes: 'Has records', no: 'No records', when: { key: 'pre1978', is: 'yes' } }),
+      detail('lead_records_list', 'List the documents', 'lead_records'),
+      { key: 'lead_pamphlet', label: 'Seller knows buyers must get the EPA pamphlet “Protect Your Family From Lead in Your Home”', type: 'check', when: { key: 'pre1978', is: 'yes' } },
     ],
   },
   {
@@ -370,7 +400,8 @@ export function prefill(o: ListingOpportunity, v: VisitData, current: Answers): 
     expiration: expiry.toISOString().slice(0, 10),
     protection_days: '90',
     hoa: v.hoaName && !/^none$/i.test(v.hoaName) ? 'yes' : '',
-    hoa_contact: v.hoaName ?? '',
+    hoa_name: v.hoaName && !/^none$/i.test(v.hoaName) ? v.hoaName : '',
+    pre1978: o.year_built ? (o.year_built < 1978 ? 'yes' : 'no') : '',
     hoa_dues: hoaDues,
     flood_area: /^(AE|VE)/.test(zone) ? 'yes' : /^X/.test(zone) ? 'no' : '',
     owned_year: sale ? (sale <= yearAgo ? 'yes' : 'no') : '',
@@ -405,7 +436,11 @@ export function estateSigners(a: Answers): string {
 export interface Flag { level: 'stop' | 'warn' | 'info'; text: string }
 
 /** Answers that change how you list, price or close: catch them at the kitchen table, not at closing. */
-export function paperworkFlags(o: Pick<ListingOpportunity, 'bedrooms' | 'owner_name' | 'county'>, v: VisitData, a: Answers): Flag[] {
+export function paperworkFlags(
+  o: Pick<ListingOpportunity, 'bedrooms' | 'owner_name' | 'county' | 'year_built' | 'mortgage_balance' | 'estimated_value' | 'price_expectation'>,
+  v: VisitData,
+  a: Answers,
+): Flag[] {
   const f: Flag[] = [];
   const y = (k: string) => a[k] === 'yes';
   const n = (k: string) => a[k] === 'no';
@@ -434,6 +469,12 @@ export function paperworkFlags(o: Pick<ListingOpportunity, 'bedrooms' | 'owner_n
   if (a.marketing_option && a.marketing_option !== 'public') f.push({ level: 'info', text: 'Office exclusive / limited distribution: explain the reduced exposure and confirm MLS rules (Clear Cooperation) before agreeing.' });
   const permit = Number(a.septic_permit_beds);
   if (permit && o.bedrooms && o.bedrooms > permit) f.push({ level: 'stop', text: `The septic permit allows ${permit} bedroom${permit === 1 ? '' : 's'} but the home is listed with ${o.bedrooms}. Market it as ${permit} bedrooms (plus bonus / office) or get the septic system re-permitted.` });
+  const [net] = computeNet(readNetSheet(a), o, a);
+  if (y('short_sale')) f.push({ level: 'warn', text: 'Short sale: have the seller sign the Short Sale Addendum (104) with the listing agreement, list every lienholder, and refer credit and tax questions to an attorney or CPA. Inform lienholders of every offer once a short sale request is submitted.' });
+  else if (net.net != null && net.net < 0 && a.net_sheet) f.push({ level: 'stop', text: `The net sheet shows about $${Math.abs(net.net).toLocaleString()} short at the listing price: this would be a short sale. Discuss it now and use the Short Sale Addendum (104).` });
+  else if (y('default_notice')) f.push({ level: 'warn', text: 'With a default or foreclosure notice, check whether this is a short sale (run the net sheet) and use the Short Sale Addendum (104) if so.' });
+  if (o.year_built && o.year_built < 1978 && a.pre1978 === 'no') f.push({ level: 'warn', text: `The home is recorded as built in ${o.year_built}, but the paperwork says it isn’t pre-1978. Check the year: pre-1978 homes need the lead-based paint disclosure (2A9-T).` });
+  if (y('pre1978')) f.push({ level: 'info', text: 'Built before 1978: the lead-based paint disclosure (2A9-T) goes with every offer, buyers get the EPA pamphlet, and you must make sure the seller complies (42 U.S.C. 4852d).' });
   const estate = estateSigners(a);
   if (estate) f.push({ level: a.estate_minor === 'yes' ? 'stop' : 'warn', text: `Estate property: ${estate} Never name “The Estate of…”; a power of attorney ends at death.` });
   if (a.deceased_owner !== 'yes' && /\b(ESTATE|HEIRS?|DEC(EASE)?D|ETAL|ET AL)\b/i.test(o.owner_name ?? '') ) f.push({ level: 'warn', text: 'The owner of record looks like an estate or heirs: ask whether any owner has died and use the Estate Property Flowchart (10-T).' });

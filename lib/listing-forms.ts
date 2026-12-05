@@ -13,6 +13,7 @@ import type { ListingOpportunity } from './listings';
 import type { Answers } from './listing-paperwork';
 import { COUNTY_NAMES } from './lifestyles';
 import { BROKERAGE } from './site';
+import { NET_LINES, computeNet, fmtMoney, readNetSheet } from './net-sheet';
 
 export const FORMS_BUCKET = 'listing-forms';
 
@@ -58,8 +59,10 @@ export interface FillContext {
 /** A line to write on: page (1-based), left x, usable width, and the text baseline, all from the top of the page. */
 export interface Seg { p: number; x: number; w: number; base: number }
 export type Stamp =
-  | { kind: 'text'; segs: Seg[]; text: string; center?: boolean }
-  | { kind: 'check'; p: number; x: number; top: number };
+  | { kind: 'text'; segs: Seg[]; text: string; align?: 'left' | 'center' | 'right' }
+  | { kind: 'check'; p: number; x: number; top: number }
+  /** White box over text printed on the blank (e.g. the "0.00" totals on Form 110). */
+  | { kind: 'cover'; p: number; x: number; top: number; w: number; h: number };
 
 /** A blank printed as underscores (pdfplumber word box). */
 const U = (p: number, x0: number, x1: number, bottom: number): Seg => ({ p, x: x0 + 3, w: x1 - x0 - 5, base: bottom - 2.6 });
@@ -69,7 +72,8 @@ const L = (p: number, x0: number, x1: number, y: number): Seg => ({ p, x: x0 + 2
 const Q = (p: number, x: number, top: number): Stamp => ({ kind: 'check', p, x, top });
 
 const T = (segs: Seg | Seg[], text: string | null | undefined, center = false): Stamp[] =>
-  text && String(text).trim() ? [{ kind: 'text', segs: Array.isArray(segs) ? segs : [segs], text: String(text).trim(), center }] : [];
+  text && String(text).trim() ? [{ kind: 'text', segs: Array.isArray(segs) ? segs : [segs], text: String(text).trim(), align: center ? 'center' : 'left' }] : [];
+const R = (seg: Seg, text: string): Stamp[] => (text ? [{ kind: 'text', segs: [seg], text, align: 'right' }] : []);
 const when = (cond: boolean, ...stamps: Stamp[]) => (cond ? stamps : []);
 /** Yes / no checkbox pair. */
 const YN = (a: Answers, key: string, yes: Stamp, no: Stamp) => (a[key] === 'yes' ? [yes] : a[key] === 'no' ? [no] : []);
@@ -241,6 +245,87 @@ const ownerNames = ({ o, a }: FillContext) => a.entity || a.sellers || o.owner_n
 const fill140 = (c: FillContext): Stamp[] => [...T(L(1, 156, 576, 118.8), fullAddress(c.o)), ...T(L(1, 109.9, 576, 130.8), ownerNames(c))];
 const fill141 = (c: FillContext): Stamp[] => [...T(L(1, 113.8, 504, 585.4), fullAddress(c.o)), ...T(L(1, 113.8, 504, 606.2), ownerNames(c))];
 
+// ───────────────────────── 104: Short Sale Addendum to the listing agreement ─────────────────────────
+
+const fill104 = ({ o, a, firm }: FillContext): Stamp[] => [
+  ...T(U(1, 110.9, 571.1, 50.3), fullAddress(o)),
+  ...T(U(1, 100.3, 570.5, 84.7), a.sellers || o.owner_name),
+  ...T(U(1, 78, 570.2, 98.5), firm.firm_name),
+  ...T(U(2, 348.6, 573.9, 528.4), firm.firm_name),
+  ...T(U(2, 36, 286.1, 604.3), a.entity),
+];
+
+// ───────────────────────── 2A9-T: Lead-based paint (seller's part only) ─────────────────────────
+
+const fill2a9 = ({ o, a }: FillContext): Stamp[] => {
+  const seg = (base: number): Seg => ({ p: 1, x: 165, w: 408, base });
+  return [
+    ...T(U(1, 80.6, 575.1, 72.7), fullAddress(o)),
+    ...T(U(1, 64.5, 574.5, 95.8), a.entity || a.sellers || o.owner_name),
+    ...YN(a, 'lead_known', Q(1, 144, 408.2), Q(1, 144, 442.8)),
+    ...when(a.lead_known === 'yes', ...T([seg(428.5), seg(438.3)], a.lead_known_info)),
+    ...YN(a, 'lead_records', Q(1, 144, 477.3), Q(1, 144, 523.2)),
+    ...when(a.lead_records === 'yes', ...T([seg(509), seg(518.8)], a.lead_records_list)),
+  ];
+};
+
+// ───────────────────────── 2A12-T: Owners' Association Disclosure Addendum (seller's part) ─────────────────────────
+
+const fill2a12 = ({ o, a }: FillContext): Stamp[] => {
+  const dues = a.hoa_dues ?? '';
+  const amount = dues.match(/\$?\s*(\d[\d,]*(?:\.\d+)?)/)?.[1] ?? '';
+  const per = dues.replace(/\$?\s*\d[\d,]*(?:\.\d+)?/, '').replace(/\b(per|a|an|every)\b/gi, '').replace(/annual(ly)?/i, 'year').replace(/monthly/i, 'month').replace(/quarterly/i, 'quarter').trim();
+  return [
+    ...T(U(1, 75.5, 575.9, 61.2), fullAddress(o)),
+    ...T(U(1, 64.5, 574.5, 107.3), a.entity || a.sellers || o.owner_name),
+    ...when(a.hoa === 'yes', Q(1, 45, 280.3),
+      ...T(U(1, 154.2, 544.4, 291.3), a.hoa_name),
+      ...T(U(1, 152.3, 227.3, 302.8), amount),
+      ...T(U(1, 242.6, 315.1, 302.8), per),
+      ...T(U(1, 247.7, 520, 314.3), a.hoa_contact),
+      ...T(U(1, 224.9, 545.3, 325.7), a.hoa_web)),
+    ...when(a.special_assessment === 'yes', ...T([U(1, 36, 576, 659.2), U(1, 36, 573.5, 670.8)], a.special_assessment_info)),
+    ...when(a.hoa === 'yes', ...T([{ p: 2, x: 222, w: 352, base: 93.6 }, { p: 2, x: 54, w: 520, base: 106.5 }, { p: 2, x: 54, w: 520, base: 118.5 }], a.hoa_transfer_fees)),
+  ];
+};
+
+// ───────────────────────── 142: Vacant Land Disclosure (owner-completed; header only) ─────────────────────────
+
+const fill142 = (c: FillContext): Stamp[] => [...T(L(1, 74.7, 576.1, 96.7), ownerNames(c)), ...T(L(1, 88.5, 576.1, 131.3), fullAddress(c.o))];
+
+// ───────────────────────── 110: Seller Estimated Net Sheet ─────────────────────────
+
+const NET_COL_X: [number, number][] = [[285.3, 382.3], [382.8, 481.3], [481.8, 575.6]];
+const cell = (col: number, top: number, dollar = false): Seg => {
+  const [x0, x1] = NET_COL_X[col];
+  return { p: 1, x: x0 + (dollar ? 12 : 4), w: x1 - x0 - (dollar ? 16 : 8), base: top + 8.2 };
+};
+
+function fill110(c: FillContext): Stamp[] {
+  const ns = readNetSheet(c.a);
+  const cols = computeNet(ns, c.o, c.a);
+  const used = cols.map((col) => col.price != null);
+  const out: Stamp[] = [
+    ...T(L(1, 74.6, 576.1, 70.4), ownerNames(c)),
+    ...T(L(1, 88.3, 576.1, 87.7), fullAddress(c.o)),
+  ];
+  for (const l of NET_LINES) if (l.other) out.push(...T({ p: 1, x: 70, w: 212, base: l.top + 8.2 }, ns.labels[l.key]));
+  cols.forEach((col, i) => {
+    // The blank prints "0.00" in the total and net cells: cover them in every column.
+    const zx = [357, 456, 550][i];
+    out.push({ kind: 'cover', p: 1, x: zx, top: 545.5, w: NET_COL_X[i][1] - zx - 1, h: 9.6 });
+    out.push({ kind: 'cover', p: 1, x: zx, top: 570.5, w: NET_COL_X[i][1] - zx - 1, h: 9.4 });
+    if (!used[i]) return;
+    out.push(...R(cell(i, 147, true), fmtMoney(col.price)));
+    out.push(...R(cell(i, 159), fmtDate(ns.settlement)));
+    for (const l of NET_LINES) out.push(...R(cell(i, l.top), fmtMoney(col.lines[l.key].value)));
+    out.push(...R(cell(i, 545, true), fmtMoney(col.total)));
+    out.push(...R(cell(i, 558, true), col.dd ? fmtMoney(col.dd) : ''));
+    out.push(...R(cell(i, 570.5, true), fmtMoney(col.net)));
+  });
+  return out;
+}
+
 // ───────────────────────── Catalog ─────────────────────────
 
 export interface FormDef {
@@ -248,8 +333,14 @@ export interface FormDef {
   title: string;
   code: string;
   revision: string;
-  /** SHA-256 of the copy the positions were measured on. */
-  measured: string;
+  /** SHA-256 of copies the positions were measured on (re-exports of the same revision differ in bytes). */
+  measured: string[];
+  /** core: every listing. situational: when `needed` says so (always available under More forms). reference: broker's guides. */
+  group: 'core' | 'situational' | 'reference';
+  /** Why this listing needs it, or null. */
+  needed?: (c: FillContext) => string | null;
+  /** Left out of the print packet (guides for the broker). */
+  noPacket?: boolean;
   pages: number;
   /** Recognize an uploaded file by its name. */
   match: RegExp;
@@ -257,15 +348,15 @@ export interface FormDef {
   /** What the pre-filled copy fills in. Absent: blank only. */
   fills?: string;
   fill?: (c: FillContext) => Stamp[];
-  /** Only when this is true for the listing. */
-  relevant?: (a: Answers) => boolean;
 }
+
+const isLand = (o: ListingOpportunity) => /land|lot/i.test(o.property_type ?? '');
 
 export const LISTING_FORMS: FormDef[] = [
   {
     key: 'wwrea-sellers', code: 'REC 4.27', revision: '1/1/2022', pages: 1,
     title: 'Working With Real Estate Agents Disclosure (For Sellers)',
-    measured: '05f544aab6cc5283df783ab071692626240711ced30f78932720c2484d95b603',
+    measured: ['05f544aab6cc5283df783ab071692626240711ced30f78932720c2484d95b603'], group: 'core',
     match: /working.?with.?real.?estate.?agents.?disclosure|wwrea|4\.27/i,
     who: 'Review at first substantial contact; seller signs and keeps a copy.',
     fills: 'Relationship types checked in the paperwork, your name, license number and firm.',
@@ -274,7 +365,7 @@ export const LISTING_FORMS: FormDef[] = [
   {
     key: '101', code: 'Form 101', revision: 'Revised 7/2026', pages: 7,
     title: 'Exclusive Right to Sell Listing Agreement',
-    measured: '08b50e4e74b0262f5930434ca41f9fee6e8311c9bca037e3ade5060ec3e451cf',
+    measured: ['08b50e4e74b0262f5930434ca41f9fee6e8311c9bca037e3ade5060ec3e451cf', 'ff0d96a2ccde76ddee61e3287b215f660dbc496e34a0bfd4bef1cf33d9562504'], group: 'core',
     match: /\b101\b|exclusive.?right.?to.?sell/i,
     who: 'Seller and firm sign; seller initials each page.',
     fills: 'Every blank and checkbox from the paperwork answers and the seller/firm contact blocks. Initials, dual-agency initials, signatures and dates are left for signing.',
@@ -283,7 +374,8 @@ export const LISTING_FORMS: FormDef[] = [
   {
     key: '140', code: 'Form 140', revision: 'REV 7/2026', pages: 6,
     title: 'Residential Property and Owners’ Association Disclosure Statement',
-    measured: 'b5cd2232ea596b6daf8a1d2a89c8831612e1aac6843f749b21413102cfee4b3b',
+    measured: ['b5cd2232ea596b6daf8a1d2a89c8831612e1aac6843f749b21413102cfee4b3b'], group: 'situational',
+    needed: ({ o }) => (isLand(o) ? null : 'Required for residential property'),
     match: /\b140\b|residential.?property.?and.?owners/i,
     who: 'The OWNER completes it. Brokers may not answer it for them.',
     fills: 'Property address and owner name(s) in the header only.',
@@ -292,7 +384,8 @@ export const LISTING_FORMS: FormDef[] = [
   {
     key: '141', code: 'Form 141', revision: 'REC 4.25 (1/1/15)', pages: 1,
     title: 'Mineral and Oil and Gas Rights Mandatory Disclosure Statement',
-    measured: '29b45a8ad8945fc1ef6de1697a951efafe3aae6e8291a8c056482fc75a910cde',
+    measured: ['29b45a8ad8945fc1ef6de1697a951efafe3aae6e8291a8c056482fc75a910cde'], group: 'situational',
+    needed: ({ o }) => (isLand(o) ? null : 'Required for residential property'),
     match: /\b141\b|mineral.?and.?oil/i,
     who: 'The OWNER completes it. Brokers may not answer it for them.',
     fills: 'Property address and owner name(s) only.',
@@ -301,12 +394,94 @@ export const LISTING_FORMS: FormDef[] = [
   {
     key: '10-t', code: 'Form 10-T', revision: 'Adopted 7/2024', pages: 2,
     title: 'Estate Property Flowchart',
-    measured: 'a058ebbe6cd01a630e3f35380bc321b375235d49f2e1e1f92129e7fdd15a4827',
+    measured: ['a058ebbe6cd01a630e3f35380bc321b375235d49f2e1e1f92129e7fdd15a4827'], group: 'situational', noPacket: true,
     match: /10-?t\b|estate.?property.?flowchart/i,
     who: 'Reference for the broker when an owner has died. Nothing to fill in.',
-    relevant: (a) => a.deceased_owner === 'yes',
+    needed: ({ a }) => (a.deceased_owner === 'yes' ? 'An owner on the deed has died' : null),
+  },
+  {
+    key: '110', code: 'Form 110', revision: 'Revised 8/2026', pages: 1,
+    title: 'Seller Estimated Net Sheet',
+    measured: ['e8a717a46b6fd9826c59ec935f2eb66100d71be07d355df39a66a191b654fdac'], group: 'core',
+    match: /\b110\b|net.?sheet/i,
+    who: 'Estimates only; seller and agent sign.',
+    fills: 'Seller, property, up to three price scenarios and every line of the net sheet, with totals and net proceeds.',
+    fill: fill110,
+  },
+  {
+    key: '104', code: 'Form 104', revision: 'Revised 7/2014', pages: 2,
+    title: 'Short Sale Addendum to Exclusive Right to Sell Listing Agreement',
+    measured: ['79dc3b34556acd4bfb5ea7fbe8f2638b2c440201fd782fe99723d23101e78b1e'], group: 'situational',
+    match: /\b104\b|short.?sale/i,
+    who: 'Signed with the listing agreement when the sale may not cover what is owed.',
+    fills: 'Property, seller, firm and entity name. Initials, signatures and dates are left for signing.',
+    fill: fill104,
+    needed: ({ o, a }) => {
+      if (a.short_sale === 'yes') return 'Marked as a short sale';
+      const [net] = computeNet(readNetSheet(a), o, a);
+      if (a.net_sheet && net.net != null && net.net < 0) return 'Net sheet shows a shortfall';
+      if (a.default_notice === 'yes') return 'Default or foreclosure notice: may be a short sale';
+      return null;
+    },
+  },
+  {
+    key: '2a9-t', code: 'Form 2A9-T', revision: 'Revised 7/2021', pages: 2,
+    title: 'Lead-Based Paint or Lead-Based Paint Hazard Addendum',
+    measured: ['3d68cca1722a983f48fce015ac814cd7525de504a0f775620ac815702450ef2f'], group: 'situational',
+    match: /2a9|lead.?based/i,
+    who: 'Seller completes (a)–(b) now; goes with every offer on a pre-1978 home.',
+    fills: 'Property, seller, and the seller’s disclosure (a) and (b) from the paperwork answers. Buyer parts, initials and signatures are left blank.',
+    fill: fill2a9,
+    needed: ({ o, a }) => (o.year_built && o.year_built < 1978 ? `Built ${o.year_built} (before 1978)` : a.pre1978 === 'yes' ? 'Built before 1978' : null),
+  },
+  {
+    key: '2a12-t', code: 'Form 2A12-T', revision: 'Revised 7/2025', pages: 2,
+    title: 'Owners’ Association Disclosure Addendum',
+    measured: ['57f515ddad54d7df30d4027ee6b7961eef4dcbfa81338c77a3520fb994bde3a4'], group: 'situational',
+    match: /2a12|owner.?s.?association.?disclosure/i,
+    who: 'Seller’s HOA representations; goes with offers.',
+    fills: 'Property, seller, association name, dues, contact and website, special assessments and transfer fees. The services list, buyer parts and signatures are left blank.',
+    fill: fill2a12,
+    needed: ({ a }) => (a.hoa === 'yes' ? 'Subject to an owners’ association' : null),
+  },
+  {
+    key: '142', code: 'Form 142', revision: 'REV 7/2026', pages: 3,
+    title: 'Vacant Land Disclosure Statement',
+    measured: ['7ff1264eacf75ea3f11498849c4b3264193d847b35cd4648ac5821d59c67ce6e'], group: 'situational',
+    match: /\b142\b|vacant.?land/i,
+    who: 'The OWNER completes it, for vacant land (with Form 12-T offers).',
+    fills: 'Seller and property only.',
+    fill: fill142,
+    needed: ({ o }) => (isLand(o) ? 'Vacant land / lot' : null),
+  },
+  {
+    key: '101g', code: 'Form 101G', revision: 'REV 7/2026', pages: 4, group: 'reference', noPacket: true,
+    title: 'Guidelines to Exclusive Right to Sell Listing Agreement',
+    measured: ['52422c0cda85efdf0c66b62e405362cd855af985b23520d6f49bbdc752745e25'],
+    match: /101g|guidelines.?to.?exclusive/i,
+    who: 'NC REALTORS® guidance for completing Form 101.',
+  },
+  {
+    key: '170', code: 'Form 170', revision: 'Adopted 7/2024', pages: 1, group: 'reference',
+    title: 'Closing Guidelines for Seller',
+    measured: ['4b01e6bc1bd0b169b80b53863865f9ed20e4b04b533ae74772cab23b8824c56b'],
+    match: /\b170\b|closing.?guidelines/i,
+    who: 'Hand-out for the seller: what to do before closing.',
   },
 ];
+
+/** The forms this listing needs, with the reason for each situational one. */
+export function formsFor(c: FillContext) {
+  const needed: { f: FormDef; why?: string }[] = [];
+  const more: FormDef[] = [];
+  for (const f of LISTING_FORMS) {
+    if (f.group === 'core') { needed.push({ f }); continue; }
+    const why = f.needed?.(c);
+    if (why) needed.push({ f, why });
+    else more.push(f);
+  }
+  return { needed, more };
+}
 
 export const formByKey = (key: string) => LISTING_FORMS.find((f) => f.key === key);
 export const guessForm = (fileName: string) => LISTING_FORMS.find((f) => f.match.test(fileName));
@@ -359,6 +534,11 @@ export async function stampPdf(blank: ArrayBuffer, stamps: Stamp[]): Promise<Uin
   };
 
   for (const s of stamps) {
+    if (s.kind === 'cover') {
+      const page = pages[s.p - 1];
+      if (page) page.drawRectangle({ x: s.x, y: page.getHeight() - s.top - s.h, width: s.w, height: s.h, color: rgb(1, 1, 1) });
+      continue;
+    }
     if (s.kind === 'check') {
       const page = pages[s.p - 1];
       if (!page) continue;
@@ -393,7 +573,8 @@ export async function stampPdf(blank: ArrayBuffer, stamps: Stamp[]): Promise<Uin
       const seg = s.segs[n];
       const page = seg && pages[seg.p - 1];
       if (!page || !text) return;
-      const x = s.center ? seg.x + (seg.w - font.widthOfTextAtSize(text, size)) / 2 : seg.x;
+      const tw = font.widthOfTextAtSize(text, size);
+      const x = s.align === 'center' ? seg.x + (seg.w - tw) / 2 : s.align === 'right' ? seg.x + seg.w - tw : seg.x;
       page.drawText(text, { x, y: page.getHeight() - seg.base, size, font, color: ink });
     });
   }

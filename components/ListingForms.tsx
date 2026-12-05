@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { ListingOpportunity } from '@/lib/listings';
 import type { Answers } from '@/lib/listing-paperwork';
 import {
-  FIRM_FIELDS, FORMS_BUCKET, LISTING_FORMS, firmWithDefaults, guessForm, sha256Hex, stampPdf,
+  FIRM_FIELDS, FORMS_BUCKET, LISTING_FORMS, firmWithDefaults, formsFor, guessForm, sha256Hex, stampPdf,
   type FirmInfo, type FormDef, type StoredForm,
 } from '@/lib/listing-forms';
 
@@ -75,10 +75,11 @@ export function FormsPanel({ opp, answers }: { opp: ListingOpportunity; answers:
   const { stored, firm, error } = useFormsLibrary();
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
-  const forms = LISTING_FORMS.filter((f) => !f.relevant || f.relevant(answers));
   const fileOf = (f: FormDef) => stored?.find((s) => s.form_key === f.key);
   const base = slug(opp.property_address || opp.owner_name || 'listing');
   const ctx = { o: opp, a: answers, firm: firmWithDefaults(firm) };
+  const { needed, more } = formsFor(ctx);
+  const forms = needed.filter((n) => !n.f.noPacket).map((n) => n.f);
   const missingFirm = !firm?.agent_license || !firm?.firm_license;
 
   const run = async (key: string, work: () => Promise<[Uint8Array | ArrayBuffer, string]>) => {
@@ -129,14 +130,26 @@ export function FormsPanel({ opp, answers }: { opp: ListingOpportunity; answers:
       {!error && stored && missingFirm && (
         <p className="mb-3 text-sm text-amber-800">Add your license numbers and firm details in the <Link href="/dashboard/listings/forms" className="underline">forms library</Link> so they print on the forms.</p>
       )}
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">For this listing</h3>
       <ul className="divide-y divide-gray-100">
-        {forms.map((f) => {
+        {needed.map(({ f, why }) => row(f, why))}
+      </ul>
+      <details className="mt-2 group">
+        <summary className="cursor-pointer text-sm text-blue-700 select-none py-1.5">More forms ({more.length}): short sale, lead-based paint, HOA, vacant land, estate, guides</summary>
+        <p className="text-xs text-gray-500 mb-1">Not indicated by this listing’s answers so far, but here if you need them.</p>
+        <ul className="divide-y divide-gray-100">{more.map((f) => row(f))}</ul>
+      </details>
+    </section>
+  );
+
+  function row(f: FormDef, why?: string) {
           const file = fileOf(f);
           return (
             <li key={f.key} className="py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <div className="flex-1 min-w-[12rem]">
                 <p className="text-sm font-medium text-gray-900">{f.title}</p>
                 <p className="text-xs text-gray-500">{f.code} · {f.who}</p>
+                {why && <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-amber-800"><AlertTriangle size={12} /> {why}</p>}
               </div>
               {stored === null ? <Loader2 size={16} className="animate-spin text-gray-400" /> : file ? (
                 <div className="flex gap-2">
@@ -154,10 +167,7 @@ export function FormsPanel({ opp, answers }: { opp: ListingOpportunity; answers:
               )}
             </li>
           );
-        })}
-      </ul>
-    </section>
-  );
+  }
 }
 
 /** /dashboard/listings/forms: upload the brokerage's blank forms (admins) and your details for pre-filling. */
@@ -194,7 +204,7 @@ export function FormsLibrary() {
         ? await supabase.from('fanc_listing_forms').update(row).eq('id', existing.id)
         : await supabase.from('fanc_listing_forms').insert(row);
       if (dbErr) { ok = false; results.push(`${file.name}: ${isMissingTable(dbErr.message) ? MIGRATION : dbErr.message}`); continue; }
-      results.push(`${def.code}: ${file.name}${sha === def.measured ? '' : ' (a different copy than the fill-in positions were measured on: check the pre-filled copy carefully)'}`);
+      results.push(`${def.code}: ${file.name}${def.measured.includes(sha) ? '' : ' (a different copy than the fill-in positions were measured on: check the pre-filled copy carefully)'}`);
     }
     target.current = '';
     if (picker.current) picker.current.value = '';
@@ -248,9 +258,9 @@ export function FormsLibrary() {
         {isAdmin && <p className="text-xs text-gray-500 mb-2">Select several at once: each file is matched to its form by name (e.g. “101 - Exclusive Right to Sell…”). Export them from Transact as blank forms.</p>}
         <input ref={picker} type="file" accept="application/pdf" multiple hidden onChange={(e) => upload(e.target.files)} />
         <ul className="divide-y divide-gray-100">
-          {LISTING_FORMS.map((f) => {
+          {[...LISTING_FORMS].sort((x, y) => ['core', 'situational', 'reference'].indexOf(x.group) - ['core', 'situational', 'reference'].indexOf(y.group)).map((f) => {
             const s = stored?.find((x) => x.form_key === f.key);
-            const exact = s?.sha256 === f.measured;
+            const exact = !!s?.sha256 && f.measured.includes(s.sha256);
             return (
               <li key={f.key} className="py-3 flex flex-wrap items-start gap-3">
                 <div className="flex-1 min-w-[14rem]">

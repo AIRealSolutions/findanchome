@@ -10,6 +10,7 @@ import {
 import type { ListingOpportunity } from '@/lib/listings';
 import type { VisitData } from '@/lib/listing-visit';
 import { FormsPanel } from './ListingForms';
+import { NetSheetCard } from './NetSheet';
 
 const input = 'w-full px-3 py-2.5 border border-gray-300 rounded-lg text-base sm:text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent';
 
@@ -141,6 +142,8 @@ export function PaperworkStep({ opp, visit, answers, onChange, onPrefill }: {
           </section>
         );
       })}
+
+      <NetSheetCard opp={opp} answers={answers} onChange={onChange} />
 
       <FormsPanel opp={opp} answers={answers} />
     </div>
