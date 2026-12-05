@@ -23,8 +23,10 @@ import {
   type VisitData,
 } from '@/lib/listing-visit';
 import { LocationResearch, type Located } from './FieldCapture';
+import { FlagList, PaperworkStep } from './ListingPaperwork';
+import { answersOf, paperworkFlags, paperworkProgress, prefill } from '@/lib/listing-paperwork';
 
-const STEPS = ['Arrival', 'The home', 'Photos', 'Features', 'Seller', 'Wrap-up'] as const;
+const STEPS = ['Arrival', 'The home', 'Photos', 'Features', 'Seller', 'Paperwork', 'Wrap-up'] as const;
 type Step = (typeof STEPS)[number];
 
 const input = 'w-full px-3 py-2.5 border border-gray-300 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white';
@@ -325,7 +327,18 @@ export default function ListingVisit({ id }: { id: string }) {
   if (!opp || !cols) return <p className="text-gray-500">Loading the visit…</p>;
 
   const stepIndex = STEPS.indexOf(step);
+  // The opportunity as it stands in this visit (typed values and the located parcel), for the paperwork.
+  const current: ListingOpportunity = {
+    ...opp,
+    ...Object.fromEntries(COLS.map((c) => [c, NUMERIC[c] ? toNum(cols[c], NUMERIC[c]!) : cols[c] || null])),
+    parcel_data: (loc.parcel as unknown as ListingOpportunity['parcel_data']) ?? opp.parcel_data,
+  };
+  const answers = answersOf(visit);
+  const paperFlags = paperworkFlags(current, visit, answers);
+  const paperPct = paperworkProgress(answers);
+  const fillPaperwork = () => sv('paperwork', prefill(current, visit, answers));
   const go = (s: Step) => {
+    if (s === 'Paperwork' && !Object.keys(answers).length) fillPaperwork();
     setStep(s);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -631,6 +644,11 @@ export default function ListingVisit({ id }: { id: string }) {
           </>
         )}
 
+        {/* ───── Paperwork ───── */}
+        {step === 'Paperwork' && (
+          <PaperworkStep opp={current} visit={visit} answers={answers} onChange={(a) => sv('paperwork', a)} onPrefill={fillPaperwork} />
+        )}
+
         {/* ───── Wrap-up ───── */}
         {step === 'Wrap-up' && (
           <>
@@ -640,6 +658,15 @@ export default function ListingVisit({ id }: { id: string }) {
                   {progress.missing.map((m) => <li key={m} className="flex items-center gap-2 text-amber-800"><span className="w-1.5 h-1.5 rounded-full bg-amber-500" /> {m}</li>)}
                 </ul>
               ) : <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 size={18} /> Everything on the checklist is in.</p>}
+            </Card>
+            <Card title="Paperwork" aside={<span className="text-sm text-gray-500">{paperPct.done}/{paperPct.total}</span>}>
+              {paperFlags.some((f) => f.level !== 'info')
+                ? <FlagList flags={paperFlags.filter((f) => f.level !== 'info')} />
+                : <p className="text-sm text-gray-600">No red flags from the answers so far.</p>}
+              <div className="mt-3 flex flex-wrap gap-3 text-sm">
+                <button type="button" onClick={() => go('Paperwork')} className="text-blue-600 hover:text-blue-800">Open the paperwork step</button>
+                <Link href={`/dashboard/listings/${opp.id}/paperwork`} className="text-blue-600 hover:text-blue-800">Paperwork worksheet (print / Transact)</Link>
+              </div>
             </Card>
             <Card title="Next step">
               <div className="grid sm:grid-cols-2 gap-3">

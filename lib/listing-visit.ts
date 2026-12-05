@@ -47,6 +47,8 @@ export interface VisitData {
   nextStep?: string;
   /** Shot-list items the broker marked "not applicable" (e.g. no garage). */
   skippedShots?: string[];
+  /** Listing paperwork answers, keyed by question (lib/listing-paperwork.ts). */
+  paperwork?: Record<string, string>;
 }
 
 export const EMPTY_VISIT: VisitData = {};

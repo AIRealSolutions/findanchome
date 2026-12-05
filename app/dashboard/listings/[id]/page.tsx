@@ -258,6 +258,9 @@ export default function ListingOpportunityPage() {
                 <Link href={`/dashboard/listings/${opp.id}/marketing`} className="inline-flex items-center gap-2 px-3 py-2 border border-amber-300 text-amber-800 bg-amber-50 rounded-lg text-sm font-medium hover:bg-amber-100">
                   <Sparkles size={16} /> Marketing studio
                 </Link>
+                <Link href={`/dashboard/listings/${opp.id}/paperwork`} className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 text-gray-800 bg-white rounded-lg text-sm font-medium hover:bg-gray-50">
+                  <ClipboardCheck size={16} /> Paperwork worksheet
+                </Link>
               </div>
             )}
             {opp.preferred_contact && <p className="text-sm text-gray-600 mt-2">Prefers: <strong>{opp.preferred_contact === 'call' ? 'phone call' : opp.preferred_contact}</strong></p>}
