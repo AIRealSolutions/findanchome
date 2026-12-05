@@ -32,6 +32,7 @@ export const DEPARTMENTS: Department[] = [
     tools: [
       { name: 'Listings', href: '/dashboard/listings' },
       { name: 'Snap a house', href: '/dashboard/listings/capture' },
+      { name: 'Listing visit', href: '/dashboard/listings/visit' },
       { name: 'Leads', href: '/dashboard/leads' },
       { name: 'Clients', href: '/dashboard/clients' },
       { name: 'Deals', href: '/dashboard/deals' },

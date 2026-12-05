@@ -55,6 +55,8 @@ export interface PendingPhoto {
   preview: string;
   point: LatLng | null;
   takenAt: string | null;
+  /** Room or shot, e.g. "Kitchen" (listing visit shot list). */
+  caption?: string | null;
 }
 
 export async function preparePhotos(files: FileList | File[]): Promise<PendingPhoto[]> {
@@ -66,19 +68,28 @@ export async function preparePhotos(files: FileList | File[]): Promise<PendingPh
 
 /** Upload photos to an opportunity (shrunk first) and record them. Returns an error message or ''. */
 export async function uploadPhotos(opportunityId: string, photos: PendingPhoto[], startSort = 0) {
+  const { error } = await uploadPhotosReturning(opportunityId, photos, startSort);
+  return error;
+}
+
+/** Same, returning the saved photo rows. */
+export async function uploadPhotosReturning(opportunityId: string, photos: PendingPhoto[], startSort = 0): Promise<{ rows: ListingPhoto[]; error: string }> {
+  const rows: ListingPhoto[] = [];
   const supabase = createClient();
   for (const [i, p] of photos.entries()) {
     const blob = await shrinkPhoto(p.file);
     const ext = blob.type === 'image/jpeg' ? 'jpg' : (p.file.name.split('.').pop() || 'jpg').toLowerCase();
     const path = `${opportunityId}/${crypto.randomUUID()}.${ext}`;
     const up = await supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: blob.type || p.file.type, upsert: false });
-    if (up.error) return up.error.message;
-    const { error } = await supabase.from('fanc_listing_photos').insert({
+    if (up.error) return { rows, error: up.error.message };
+    const { data, error } = await supabase.from('fanc_listing_photos').insert({
       opportunity_id: opportunityId, path, latitude: p.point?.lat ?? null, longitude: p.point?.lng ?? null, taken_at: p.takenAt, sort: startSort + i,
-    });
-    if (error) return error.message;
+      caption: p.caption?.slice(0, 300) || null,
+    }).select('*').single();
+    if (error) return { rows, error: error.message };
+    rows.push(data as ListingPhoto);
   }
-  return '';
+  return { rows, error: '' };
 }
 
 /** Short-lived links to show private photos. */

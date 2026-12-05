@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Camera, Check, MessageCircle, Phone, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { Camera, Check, ClipboardCheck, MessageCircle, Phone, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { createClient } from '@/lib/supabase/client';
 import { formatDate, formatMoney } from '@/lib/clients';
@@ -291,6 +291,9 @@ function ListingsPage() {
           </button>
           <Link href="/dashboard/listings/capture" className="inline-flex items-center gap-2 px-3 py-2 border border-blue-300 text-blue-700 rounded-lg text-sm font-medium hover:bg-blue-50">
             <Camera size={16} /> Snap a house
+          </Link>
+          <Link href="/dashboard/listings/visit" className="inline-flex items-center gap-2 px-3 py-2 border border-blue-300 text-blue-700 rounded-lg text-sm font-medium hover:bg-blue-50">
+            <ClipboardCheck size={16} /> Listing visit
           </Link>
           <Link href="/dashboard/listings/new" className="inline-flex items-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">
             <Plus size={16} /> Onboard opportunity
