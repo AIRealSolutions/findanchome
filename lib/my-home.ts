@@ -27,11 +27,40 @@ export interface MyHomeDate {
   added_by_client: boolean;
 }
 
+/** A home the broker tracks for this client (fanc_client_homes): only the parts shared with the client. */
+export interface MyTrackedHome {
+  id: string;
+  status: string;
+  is_primary: boolean;
+  address: string;
+  city: string | null;
+  zip_code: string | null;
+  county: string | null;
+  jurisdiction: string | null;
+  parcel_id: string | null;
+  purchase_date: string | null;
+  purchase_price: number | null;
+  beds: number | null;
+  baths: number | null;
+  sqft: number | null;
+  year_built: number | null;
+  flood_zone: string | null;
+  hoa_name: string | null;
+  estimated_value: number | null;
+  value_as_of: string | null;
+  values: { as_of: string; value: number; low: number | null; high: number | null; source: string; notes: string | null }[];
+  providers: { category: string; company: string; contact_name: string | null; phone: string | null; email: string | null; website: string | null; last_service: string | null; next_service: string | null }[];
+  improvements: { done_on: string | null; category: string; description: string; cost: number | null; contractor: string | null; permit_number: string | null; warranty_until: string | null }[];
+  watch: { body: string; title: string; case_number: string | null; meeting_date: string | null; status: string; impact: string; url: string | null; summary: string | null }[];
+}
+
 export interface MyHome {
   first_name: string | null;
   homes: MyHomePlace[];
   address_on_file: MyHomePlace | null;
   dates: MyHomeDate[];
+  /** Present before client_homes.sql is applied only as undefined. */
+  tracked?: MyTrackedHome[];
 }
 
 /** Dates a client can add for themselves. */

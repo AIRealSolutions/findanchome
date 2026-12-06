@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth-context';
 import { formatDate, formatMoney } from '@/lib/clients';
 import { daysBetween, toYmd, type DateKind } from '@/lib/calendar';
 import { BROKERAGE } from '@/lib/site';
+import MyTrackedHomes from '@/components/MyTrackedHomes';
 import {
   CLIENT_DATE_KINDS, HURRICANE_CHECKLIST, addMyDate, fetchMyHome, removeMyDate, upcomingForHome,
   type MyHome, type MyHomePlace, type UpcomingItem,
@@ -157,6 +158,8 @@ export default function MyHomePage() {
               {valueAsk === 'failed' && <p role="alert" className="text-sm text-red-700">That didn’t go through. Please call {BROKERAGE.phone}.</p>}
             </div>
           </section>
+
+          {(home?.tracked?.length ?? 0) > 0 && <MyTrackedHomes homes={home!.tracked!} />}
 
           {/* Coming up */}
           <section className={cardCls}>
