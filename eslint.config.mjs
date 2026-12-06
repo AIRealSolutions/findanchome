@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Separate Vercel project (tv.findanchome.com) with its own config
+    "listing-tv/**",
   ]),
 ]);
 

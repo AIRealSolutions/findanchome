@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listing Display</title>
+<!-- Lightweight on purpose: no framework, only one or two slides in the DOM at a time,
+     GPU-friendly opacity/transform animations. Tuned for Raspberry Pi Zero 2 W / 3 / 4 / 5. -->
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+  :root{
+    --navy:#0b1f33; --navy2:#12304d; --gold:#e8b44c; --cream:#f7f1e3; --sea:#3f8f9a; --white:#fff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--navy);color:var(--white);
+    font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;cursor:none}
+  #stage{position:fixed;inset:0}
+  .slide{position:absolute;inset:0;opacity:0;transition:opacity 1.2s ease}
+  .slide.on{opacity:1}
+  .bg{position:absolute;inset:0;background-size:cover;background-position:center;
+      background-color:var(--navy2);
+      background-image:linear-gradient(135deg,var(--navy2),var(--sea))}
+  .bg.photo{will-change:transform}
+  .slide.on .bg.photo{animation:kb var(--dur,9s) linear forwards}
+  .slide.on .bg.photo.alt{animation-name:kb2}
+  @keyframes kb {from{transform:scale(1.02) translate(0,0)} to{transform:scale(1.14) translate(-2%,-1.5%)}}
+  @keyframes kb2{from{transform:scale(1.14) translate(-2%,0)} to{transform:scale(1.02) translate(1%,1%)}}
+  .shade{position:absolute;inset:0;background:linear-gradient(to top,rgba(5,15,28,.92) 0%,rgba(5,15,28,.35) 45%,rgba(5,15,28,0) 70%)}
+  .shade.full{background:linear-gradient(90deg,rgba(8,24,40,.96) 0%,rgba(8,24,40,.88) 50%,rgba(8,24,40,.35) 100%)}
+  .content{position:absolute;left:6vw;right:6vw;bottom:15vh}
+  .chip{display:inline-block;background:var(--gold);color:var(--navy);font-weight:800;letter-spacing:.12em;
+        text-transform:uppercase;font-size:1.9vh;padding:.7vh 1.4vh;border-radius:.6vh;margin-bottom:2vh}
+  .chip.hud{background:var(--sea);color:#fff;margin-left:1vh}
+  h1{font-size:7vh;line-height:1.05;font-weight:800;text-shadow:0 .3vh 1.5vh rgba(0,0,0,.4)}
+  h2{font-size:5.6vh;font-weight:800;line-height:1.1;margin-bottom:3vh}
+  .addr{font-size:3.2vh;opacity:.92;margin-top:1.4vh}
+  .stats{display:flex;gap:4vh;margin-top:3vh;align-items:baseline;flex-wrap:wrap}
+  .price{font-size:6vh;font-weight:800;color:var(--gold)}
+  .stat{font-size:3.2vh}
+  .stat b{font-size:4.2vh}
+  .caption{font-size:5vh;font-weight:700;text-shadow:0 .3vh 1.5vh rgba(0,0,0,.5)}
+  .anim{opacity:0;transform:translateY(3vh);transition:opacity .9s ease .5s,transform .9s ease .5s}
+  .slide.on .anim{opacity:1;transform:none}
+  .slide.on .anim.d2{transition-delay:.9s}
+  .slide.on .anim.d3{transition-delay:1.3s}
+  .panel{position:absolute;left:6vw;top:12vh;width:58vw}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:2.2vh 3vw}
+  .item{font-size:3.1vh;display:flex;gap:1.4vh;align-items:flex-start;opacity:0;transform:translateX(-2vh);
+        transition:opacity .6s ease,transform .6s ease}
+  .slide.on .item{opacity:1;transform:none}
+  .tick{flex:0 0 auto;width:3.4vh;height:3.4vh;border-radius:50%;background:var(--gold);color:var(--navy);
+        font-weight:900;font-size:2.2vh;display:flex;align-items:center;justify-content:center;margin-top:.1vh}
+  .list .item{grid-column:span 2}
+  .hudsteps{counter-reset:s}
+  .hudsteps .item .tick{background:var(--sea);color:#fff}
+  .note{font-size:2.4vh;opacity:.8;margin-top:3vh}
+  .contact{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:7vw;
+           background:radial-gradient(circle at 30% 30%,var(--navy2),var(--navy))}
+  .qrbig{background:#fff;padding:2vh;border-radius:2vh;width:42vh;height:42vh}
+  .qrbig img,.qrbig svg,#qrsmall img{width:100%;height:100%;image-rendering:pixelated;display:block}
+  .contact h2{margin-bottom:2vh}
+  .contact .big{font-size:3.4vh;margin-top:1.2vh}
+  .contact .agent{font-size:4vh;font-weight:700;color:var(--gold);margin-top:4vh}
+  /* persistent chrome */
+  #bar{position:fixed;left:0;right:0;bottom:0;height:8vh;background:rgba(6,18,32,.88);display:flex;align-items:center;
+       padding:0 3vw;gap:2vw;font-size:2.4vh;z-index:5}
+  #bar .brand{font-weight:800;color:var(--gold);letter-spacing:.04em}
+  #bar .sep{opacity:.4}
+  #bar .grow{flex:1}
+  #progress{position:fixed;left:0;bottom:8vh;height:.5vh;background:var(--gold);width:0;z-index:6}
+  #qrbox{position:fixed;right:3vw;bottom:11vh;background:#fff;border-radius:1.4vh;padding:1.2vh;z-index:6;
+         display:flex;flex-direction:column;align-items:center;transition:opacity .8s}
+  #qrsmall{width:17vh;height:17vh}
+  #qrbox .lbl{color:var(--navy);font-weight:800;font-size:1.8vh;margin-top:.8vh;text-align:center;line-height:1.2}
+  #qrbox.hide{opacity:0}
+  #offline{position:fixed;top:2vh;right:2vw;font-size:1.6vh;opacity:.5;z-index:7;display:none}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="progress"></div>
+<div id="qrbox"><div id="qrsmall"></div><div class="lbl">Questions?<br>Scan to ask</div></div>
+<div id="bar"><span class="brand" id="brand">Lightkeeper Realty</span><span class="sep">|</span>
+  <span id="agentline"></span><span class="grow"></span><span id="addrline"></span></div>
+<div id="offline">offline — showing saved info</div>
+
+<script>
+(function(){
+  // ---------- config ----------
+  var params = new URLSearchParams(location.search);
+  var pathSlug = (location.pathname.match(/\/display\/([^\/?#]+)/) || [])[1];
+  var SLUG = params.get('l') || pathSlug || 'demo';
+  var BASE = params.get('base') || location.origin;      // where /ask lives (override for previews)
+  var API = BASE + '/api/listing/' + encodeURIComponent(SLUG);
+  var POLL_MS = 5 * 60 * 1000;
+
+  // Embedded fallback so the screen is never blank (first boot with no Wi-Fi, or preview).
+  var SAMPLE = {"slug":"demo","headline":"Coastal Ranch Minutes from the River","address":"123 Sample Shore Dr","city":"Leland","state":"NC","zip":"28451","price":249900,"beds":3,"baths":2,"sqft":1640,"lot_size":"0.31 acre","year_built":2004,
+    "amenities":["Open kitchen with island","Split-bedroom floor plan","Primary suite with walk-in closet","Screened back porch","Fenced backyard","Two-car garage","New HVAC (2022)","Walk-in pantry"],
+    "neighborhood":["15 minutes to downtown Wilmington","25 minutes to the beaches","Close to shopping and dining on US-17","Community parks and walking trails nearby"],
+    "photos":[{"url":"https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=1280&q=70","caption":"Welcome home"},{"url":"https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1280&q=70","caption":"Curb appeal on a quiet street"},{"url":"https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=1280&q=70","caption":"Open kitchen with island seating"},{"url":"https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1280&q=70","caption":"Bright, open living area"},{"url":"https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=1280&q=70","caption":"Relaxing primary suite"}],
+    "is_hud":true,"hud_case_number":"387-000000","bid_deadline":"Owner-occupant priority period — ask for current dates",
+    "agent_name":"Marc Spencer","agent_phone":"(910) 363-6147","agent_email":"","brokerage":"Lightkeeper Realty","slide_seconds":9,"updated_at":"sample"};
+
+  var listing = null, pending = null, slides = [], idx = -1, timer = null, current = null;
+  var stage = document.getElementById('stage');
+
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function money(n){ return n ? '$' + Number(n).toLocaleString('en-US') : ''; }
+  function cityLine(l){ return [l.city, l.state].filter(Boolean).join(', ') + (l.zip ? ' ' + l.zip : ''); }
+  function askUrl(){ return BASE + '/ask/' + encodeURIComponent(SLUG); }
+
+  function qrImg(text, cell){
+    try { var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createImgTag(cell || 6, 2); }
+    catch(e){ return '<div style="color:#0b1f33;font-size:1.6vh;word-break:break-all;padding:1vh">' + esc(text) + '</div>'; }
+  }
+
+  // ---------- slide builders (return {html, secs, hideQr}) ----------
+  function photoBg(p, alt){
+    return '<div class="bg photo' + (alt ? ' alt' : '') + '" style="background-image:url(\'' + esc(p.url) + '\'),linear-gradient(135deg,#12304d,#3f8f9a)"></div>';
+  }
+  function build(l){
+    var out = [], secs = Math.max(5, l.slide_seconds || 9), photos = (l.photos || []).filter(function(p){return p && p.url;});
+    var hero = photos[0] || {};
+    // 1. Hero
+    out.push({secs: secs + 2, html:
+      (hero.url ? photoBg(hero) : '<div class="bg"></div>') + '<div class="shade"></div>' +
+      '<div class="content"><span class="chip anim">Now Showing</span>' + (l.is_hud ? '<span class="chip hud anim">HUD Home</span>' : '') +
+      '<h1 class="anim d2">' + esc(l.headline || l.address) + '</h1>' +
+      '<div class="addr anim d2">' + esc(l.address) + ' · ' + esc(cityLine(l)) + '</div>' +
+      '<div class="stats anim d3">' + (l.price ? '<span class="price">' + money(l.price) + '</span>' : '') +
+        (l.beds ? '<span class="stat"><b>' + esc(l.beds) + '</b> beds</span>' : '') +
+        (l.baths ? '<span class="stat"><b>' + esc(l.baths) + '</b> baths</span>' : '') +
+        (l.sqft ? '<span class="stat"><b>' + Number(l.sqft).toLocaleString('en-US') + '</b> sq ft</span>' : '') +
+      '</div></div>'});
+    // 2. Photo slides with captions (interleave info slides so it feels like a commercial)
+    var info = [];
+    if ((l.amenities || []).length) info.push(listSlide('Home Highlights', l.amenities.slice(0, 8), photos[2] || hero, 'grid'));
+    if ((l.neighborhood || []).length) info.push(listSlide('Location & Lifestyle', l.neighborhood.slice(0, 5), photos[3] || hero, 'list'));
+    var facts = [];
+    if (l.year_built) facts.push('Built in ' + l.year_built);
+    if (l.lot_size) facts.push(l.lot_size + ' lot');
+    if (l.sqft) facts.push(Number(l.sqft).toLocaleString('en-US') + ' heated sq ft');
+    if (l.beds && l.baths) facts.push(l.beds + ' bedrooms · ' + l.baths + ' baths');
+    if (facts.length >= 2) info.push(listSlide('The Details', facts, photos[4] || hero, 'list'));
+    if (l.is_hud) info.push(hudSlide(l, photos[1] || hero));
+    photos.slice(1, 7).forEach(function(p, i){
+      out.push({secs: secs - 2, html: photoBg(p, i % 2) + '<div class="shade"></div>' +
+        '<div class="content"><div class="caption anim">' + esc(p.caption || '') + '</div></div>'});
+      if (info.length && i % 2 === 1) out.push(info.shift());
+    });
+    while (info.length) out.push(info.shift());
+    // Final: contact + big QR
+    out.push({secs: secs + 4, hideQr: true, html:
+      '<div class="contact"><div class="qrbig anim">' + qrImg(askUrl(), 8) + '</div>' +
+      '<div class="anim d2"><h2>Have a question<br>about this home?</h2>' +
+      '<div class="big">Scan with your phone camera — get answers instantly.</div>' +
+      '<div class="big">Want a showing or to make an offer? Leave your info and we\'ll call you.</div>' +
+      '<div class="agent">' + esc(l.agent_name || '') + (l.agent_phone ? ' · ' + esc(l.agent_phone) : '') + '</div>' +
+      '<div class="big">' + esc(l.brokerage || '') + '</div></div></div>'});
+    return out;
+
+    function listSlide(title, items, photo, cls){
+      return {secs: secs + 2, html: (photo && photo.url ? photoBg(photo, true) : '<div class="bg"></div>') +
+        '<div class="shade full"></div><div class="panel"><span class="chip anim">' + esc(l.headline ? 'Featured' : 'Listing') + '</span>' +
+        '<h2 class="anim">' + esc(title) + '</h2><div class="grid ' + cls + '">' +
+        items.map(function(t, i){ return '<div class="item" style="transition-delay:' + (0.6 + i * 0.25).toFixed(2) + 's"><span class="tick">✓</span><span>' + esc(t) + '</span></div>'; }).join('') +
+        '</div></div>'};
+    }
+    function hudSlide(l, photo){
+      var steps = [
+        'Owner-occupant buyers get first priority to bid',
+        'Bids are placed through a HUD-registered broker like ' + (l.brokerage || 'us'),
+        'FHA, VA, conventional, cash and 203(k) renovation financing may be options',
+        l.bid_deadline || 'Ask about current bid deadlines'
+      ];
+      return {secs: secs + 3, html: (photo && photo.url ? photoBg(photo) : '<div class="bg"></div>') +
+        '<div class="shade full"></div><div class="panel"><span class="chip hud anim" style="margin-left:0">HUD Home</span>' +
+        '<h2 class="anim">How to Buy This HUD Home</h2><div class="grid list hudsteps">' +
+        steps.map(function(t, i){ return '<div class="item" style="transition-delay:' + (0.6 + i * 0.3).toFixed(2) + 's"><span class="tick">' + (i + 1) + '</span><span>' + esc(t) + '</span></div>'; }).join('') +
+        '</div>' + (l.hud_case_number ? '<div class="note anim d3">HUD case #' + esc(l.hud_case_number) + '</div>' : '') + '</div>'};
+    }
+  }
+
+  // ---------- chrome ----------
+  function applyChrome(l){
+    document.getElementById('brand').textContent = l.brokerage || 'Lightkeeper Realty';
+    document.getElementById('agentline').textContent = [l.agent_name, l.agent_phone].filter(Boolean).join(' · ');
+    document.getElementById('addrline').textContent = l.address + (l.city ? ', ' + l.city : '');
+    document.getElementById('qrsmall').innerHTML = qrImg(askUrl(), 4);
+  }
+
+  // ---------- rotation (max 2 slides in DOM) ----------
+  function preload(s){ var m = s && s.html.match(/url\('([^']+)'\)/); if (m) { var i = new Image(); i.src = m[1].replace(/&amp;/g,'&'); } }
+  function next(){
+    if (pending) { listing = pending; pending = null; slides = build(listing); applyChrome(listing); idx = -1; }
+    idx = (idx + 1) % slides.length;
+    var s = slides[idx];
+    var el = document.createElement('div');
+    el.className = 'slide';
+    el.style.setProperty('--dur', (s.secs + 2) + 's');
+    el.innerHTML = s.html;
+    stage.appendChild(el);
+    var prev = current; current = el;
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ el.classList.add('on'); }); });
+    if (prev) { prev.classList.remove('on'); setTimeout(function(){ if (prev.parentNode) prev.parentNode.removeChild(prev); }, 1400); }
+    document.getElementById('qrbox').classList.toggle('hide', !!s.hideQr);
+    var bar = document.getElementById('progress');
+    bar.style.transition = 'none'; bar.style.width = '0';
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ bar.style.transition = 'width ' + s.secs + 's linear'; bar.style.width = '100%'; }); });
+    preload(slides[(idx + 1) % slides.length]);
+    clearTimeout(timer); timer = setTimeout(next, s.secs * 1000);
+  }
+
+  // ---------- data ----------
+  function load(first){
+    fetch(API, {cache: 'no-store'}).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function(l){
+      document.getElementById('offline').style.display = 'none';
+      try { localStorage.setItem('listing:' + SLUG, JSON.stringify(l)); } catch(e){}
+      if (!listing || l.updated_at !== listing.updated_at) { pending = l; if (first) next(); }
+    }).catch(function(){
+      document.getElementById('offline').style.display = 'block';
+      if (!first) return;
+      var saved = null; try { saved = JSON.parse(localStorage.getItem('listing:' + SLUG)); } catch(e){}
+      pending = saved || SAMPLE; next();
+    });
+  }
+  load(true);
+  setInterval(function(){ load(false); }, POLL_MS);
+})();
+</script>
+</body>
+</html>
