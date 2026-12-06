@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Phone, MessageCircle, Mail, CalendarClock, Pencil, Trash2, Cake, Home, Plus, MessagesSquare } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import ClientDates from '@/components/ClientDates';
+import ClientHomes from '@/components/ClientHomes';
 import ClientReferrals from '@/components/ClientReferrals';
 import ClientDeals from '@/components/ClientDeals';
 import ClientRequests from '@/components/ClientRequests';
@@ -414,6 +415,8 @@ export default function ClientDetailPage() {
               )}
             </Section>
           )}
+
+          <ClientHomes client={client} transactions={transactions} onChanged={load} />
 
           <ClientRequests clientId={client.id} consultationId={client.consultation_id} />
 
