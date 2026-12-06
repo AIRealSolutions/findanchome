@@ -178,6 +178,15 @@ export const TOWN_LINKS: Record<string, GovLink[]> = {
     { label: 'Boards & committees', url: 'https://www.oakislandnc.gov/Government/Clerk/Boards-Committees', note: 'Planning Board and Board of Adjustment members, schedules and archived packets' },
     { label: 'Town of Oak Island', url: 'https://www.oakislandnc.gov', note: 'Permits, zoning (UDO), beach and storm information' },
   ],
+  Southport: [
+    { label: 'Planning & Zoning Board notices', url: 'https://cityofsouthport.com/category/boa-committees/planning-zoning-board', note: 'Meeting schedule, notices and agendas' },
+    { label: 'Zoning Board of Adjustment notices', url: 'https://cityofsouthport.com/category/boa-committees/zoning-board-of-adjustments', note: 'Variances and conditional use permits' },
+    { label: 'City of Southport', url: 'https://cityofsouthport.com', note: 'Development services, permits and city news' },
+  ],
+  Leland: [
+    { label: '2026 planning meetings & deadlines (PDF)', url: 'https://www.townofleland.com/sites/default/files/uploads/page-menu-files/town-of-leland-planning-meetings-and-deadline-2026.pdf', note: 'Planning Board, Town Council and Board of Adjustment dates' },
+    { label: 'Town of Leland', url: 'https://www.townofleland.com', note: 'Agendas, planning and zoning, permits' },
+  ],
 };
 
 /** County-level tax, GIS and emergency links, keyed by county name. */
